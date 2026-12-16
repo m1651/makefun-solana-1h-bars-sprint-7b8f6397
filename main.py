@@ -41,10 +41,14 @@ import sys
 MAX_WEIGHT = 0.24            # stay safely under the 25% harness cap
 MIN_WEIGHT = 0.045           # smallest target worth holding
 TOP_K = 5                    # assets held after rotation begins
-REBALANCE_EVERY = 8          # bars between scheduled rebalances
-MIN_DELTA = 0.05            # ignore target/current gaps below 2.5% of equity
-STOP_LOSS = 0.10             # exit if position value is 9% below cost
-TRAIL_DROP = 0.11            # exit if 10% below peak close and EMA broken
+REBALANCE_EVERY = 12         # bars between scheduled rebalances: in a 72h
+                             # window, 8-bar rotation churned fee+slippage
+                             # +impact and cut winners early; 12 bars still
+                             # gives ~6 rotations (trades stay well above
+                             # the >=8 guardrail via multi-asset entry)
+MIN_DELTA = 0.05             # ignore target/current gaps below 5% of equity
+STOP_LOSS = 0.10             # exit if position value is 10% below cost
+TRAIL_DROP = 0.09            # exit if 9% below peak close and EMA broken
 IMPACT_CAP_BPS = 110          # per-order modelled impact budget
 MIN_ORDER_USDC = 250.0       # impact cap never shrinks an order below this
 BUY_SLIP_BASE_BPS = 220      # max_slippage allowance on top of impact est.
@@ -219,13 +223,16 @@ class Bot:
             exposure = min(0.97, exposure * 1.05)
 
         # Drawdown brake: protect the 25% guardrail long before it binds.
+        # Thresholds tightened (15/10/7% vs 17/12/8%): with only 72 bars
+        # there is little time to recover, and a hard-guardrail breach
+        # costs far more than the upside given up by de-risking earlier.
         if self.peak_equity > 0:
             drawdown = 1.0 - self.equity / self.peak_equity
-            if drawdown > 0.17:
+            if drawdown > 0.15:
                 exposure = min(exposure, 0.35)
-            elif drawdown > 0.12:
+            elif drawdown > 0.10:
                 exposure = min(exposure, 0.60)
-            elif drawdown > 0.08:
+            elif drawdown > 0.07:
                 exposure *= 0.9
 
         # Pick names: top scorers, but never load up on clearly broken ones
